@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>จัดการงานซ่อม - ระบบแจ้งซ่อม</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Prompt', sans-serif; background-color: #f4f6f9; }
+        select option { background-color: #ffffff; color: #212529; font-weight: normal; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar navbar-dark bg-primary shadow-sm">
+    <div class="container">
+        <div class="d-flex align-items-center">
+            <a href="main.html" class="text-white text-decoration-none me-3" style="font-size: 1.5rem;" title="กลับหน้าหลัก">&#8592;</a>
+            <a class="navbar-brand fw-bold mb-0" href="main.html">🛠️ จัดการงานซ่อม (ช่าง / แอดมิน)</a>
+        </div>
+        <button onclick="logout()" class="btn btn-danger btn-sm rounded-pill px-3">ออกจากระบบ</button>
+    </div>
+</nav>
+
+<div class="container mt-5">
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h5 class="mb-0 fw-bold text-primary">รายการแจ้งซ่อมทั้งหมด</h5>
+            <button onclick="loadAllTickets()" class="btn btn-sm btn-outline-primary">รีเฟรช</button>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>รหัส</th>
+                            <th>ผู้แจ้ง</th>
+                            <th>หมวดหมู่</th>
+                            <th>รายละเอียด</th>
+                            <th>สถานที่</th>
+                            <th>สถานะ</th>
+                            <th>จัดการ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-tickets-body">
+                        <tr><td colspan="7" class="text-center py-3">กำลังโหลดข้อมูล...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const API_URL = 'http://localhost:3001';
+    const token = localStorage.getItem('jwtToken');
+    const user = JSON.parse(localStorage.getItem('currentUser'));
+
+    if (!token || !user || (user.role != 2 && user.role != 3)) {
+        alert('คุณไม่มีสิทธิ์เข้าถึงหน้านี้');
+        window.location.href = 'main.html';
+    } else {
+        loadAllTickets();
+    }
+
+    function loadAllTickets() {
+        fetch(`${API_URL}/api/tickets`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        .then(res => {
+            if (res.status === 401 || res.status === 403) {
+                alert('ไม่มีสิทธิ์เข้าถึงหรือเซสชันหมดอายุ');
+                window.location.href = 'main.html';
+                return [];
+            }
+            return res.json();
+        })
+        .then(data => {
+            const tbody = document.getElementById('admin-tickets-body');
+            tbody.innerHTML = '';
+
+            if (!data || data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center py-3 text-muted">ไม่มีรายการแจ้งซ่อม</td></tr>';
+                return;
+            }
+
+            data.sort((a, b) => a.id - b.id);
+
+            data.forEach(t => {
+                const deleteBtn = user.role == 3 
+                    ? `<button onclick="deleteTicket(${t.id})" class="btn btn-sm btn-danger">ลบ</button>` 
+                    : '-';
+
+                let selectColorClass = 'bg-secondary text-white';
+                if (t.status === 'pending') selectColorClass = 'bg-danger text-white border-danger';
+                else if (t.status === 'in_progress') selectColorClass = 'bg-warning text-dark border-warning';
+                else if (t.status === 'completed') selectColorClass = 'bg-success text-white border-success';
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td><strong>#${t.id}</strong></td>
+                        <td>${t.reporter_name}</td>
+                        <td>${t.category}</td>
+                        <td>${t.description}</td>
+                        <td>${t.location}</td>
+                        <td>
+                            <select onchange="updateStatus(${t.id}, this.value)" class="form-select form-select-sm fw-bold ${selectColorClass}" style="width: 155px;">
+                                <option value="pending" ${t.status === 'pending' ? 'selected' : ''}>รอรับเรื่อง</option>
+                                <option value="in_progress" ${t.status === 'in_progress' ? 'selected' : ''}>กำลังดำเนินการ</option>
+                                <option value="completed" ${t.status === 'completed' ? 'selected' : ''}>เสร็จสิ้น</option>
+                            </select>
+                        </td>
+                        <td>${deleteBtn}</td>
+                    </tr>
+                `;
+            });
+        });
+    }
+
+    function updateStatus(ticketId, newStatus) {
+        fetch(`${API_URL}/api/update-status`, {
+            method: 'POST',
+            headers: { 
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ ticket_id: ticketId, status: newStatus })
+        })
+        .then(res => res.json())
+        .then(result => {
+            if (result.success) loadAllTickets();
+            else alert(result.message || 'อัปเดตสถานะไม่สำเร็จ');
+        });
+    }
+
+    function deleteTicket(ticketId) {
+        if (!confirm(`ยืนยันการลบใบแจ้งซ่อมรหัส #${ticketId}?`)) return;
+        fetch(`${API_URL}/api/tickets/${ticketId}`, { 
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        .then(res => res.json())
+        .then(result => {
+            if (result.success) loadAllTickets();
+            else alert(result.message || 'ลบไม่สำเร็จ');
+        });
+    }
+
+    function logout() {
+        localStorage.removeItem('jwtToken');
+        localStorage.removeItem('currentUser');
+        window.location.href = 'login.html';
+    }
+</script>
+
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>เข้าสู่ระบบ - ระบบแจ้งซ่อม</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Prompt', sans-serif; background-color: #f4f6f9; height: 100vh; display: flex; align-items: center; justify-content: center; }
+        .login-card { width: 100%; max-width: 400px; border-radius: 10px; }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-8px); }
+            50% { transform: translateX(8px); }
+            75% { transform: translateX(-8px); }
+        }
+        .shake { animation: shake 0.4s ease-in-out; }
+    </style>
+</head>
+<body>
+
+<div class="card shadow-sm border-0 login-card mx-3" id="loginCard">
+    <div class="card-body p-4">
+        <h4 class="text-center fw-bold text-primary mb-1">🔧 ระบบแจ้งซ่อม</h4>
+        <p class="text-center text-muted small mb-4">วิทยาลัยเทคนิคสุราษฎร์ธานี</p>
+        
+        <div id="errorAlert" class="alert alert-danger d-none py-2 small"></div>
+
+        <form id="loginForm">
+            <div class="mb-3">
+                <label class="form-label">ชื่อผู้ใช้งาน</label>
+                <input type="text" id="username" class="form-control" required placeholder="กรอกชื่อผู้ใช้งาน">
+            </div>
+            <div class="mb-4">
+                <label class="form-label">รหัสผ่าน</label>
+                <input type="password" id="password" class="form-control" required placeholder="กรอกรหัสผ่าน">
+            </div>
+            <button type="submit" class="btn btn-primary w-100 fw-bold py-2">เข้าสู่ระบบ</button>
+        </form>
+    </div>
+</div>
+
+<script>
+    const API_URL = 'http://localhost:3001';
+
+    document.getElementById('loginForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        const username = document.getElementById('username').value;
+        const password = document.getElementById('password').value;
+        const errorAlert = document.getElementById('errorAlert');
+        const card = document.getElementById('loginCard');
+
+        fetch(`${API_URL}/api/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                // บันทึกทั้ง JWT Token และข้อมูลผู้ใช้
+                localStorage.setItem('jwtToken', data.token);
+                localStorage.setItem('currentUser', JSON.stringify(data.user));
+                window.location.href = 'main.html';
+            } else {
+                errorAlert.innerText = data.message;
+                errorAlert.classList.remove('d-none');
+                card.classList.remove('shake');
+                void card.offsetWidth;
+                card.classList.add('shake');
+            }
+        })
+        .catch(() => {
+            errorAlert.innerText = 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้';
+            errorAlert.classList.remove('d-none');
+        });
+    });
+</script>
+
+</body>
+</html>
